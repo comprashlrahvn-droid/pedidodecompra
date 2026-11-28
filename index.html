@@ -2444,10 +2444,10 @@ function sendChat(reqId){
 
 // ═══ ABA CHAT ═══════════════════════════════════════════════════════════════
 var _cpOpen=null;
-function cpKey(){ return 'hlr_chatread_'+(CU?CU.id:'x'); }
+function cpKey(){ return 'hlr_chatread2_'+(CU?CU.id:'x'); }
 function cpReadMap(){
   let m=null; try{ m=JSON.parse(localStorage.getItem(cpKey())||'null'); }catch(e){}
-  if(!m||typeof m!=='object'){ m={__init:new Date().toISOString()}; try{ localStorage.setItem(cpKey(),JSON.stringify(m)); }catch(e){} }
+  if(!m||typeof m!=='object'){ m={__init:new Date(Date.now()-3*864e5).toISOString()}; try{ localStorage.setItem(cpKey(),JSON.stringify(m)); }catch(e){} }
   return m;
 }
 function cpMarkRead(reqId){
@@ -2527,7 +2527,7 @@ function renderChatThread(keepScroll){
   if(!html) html='<div class="cp-none">Nenhuma mensagem ainda.<br>Escreva a primeira abaixo.</div>';
   box.innerHTML=html;
   if(!keepScroll||atBottom) box.scrollTop=box.scrollHeight;
-  var sc=document.getElementById('sec-chat'); if(!document.hidden&&sc&&sc.classList.contains('active')) cpMarkRead(_cpOpen);
+  var sc=document.getElementById('sec-chat'); if(!document.hidden&&(!document.hasFocus||document.hasFocus())&&sc&&sc.classList.contains('active')) cpMarkRead(_cpOpen);
 }
 function renderChatPage(keep){
   renderChatThread(!!keep); renderChatList(); updateChatBadge();
@@ -6216,9 +6216,10 @@ function dbMerge(a,b){
     return [r.createdAt||'',r.userId,r.requester,String(r.justification||''),
       (r.items||[]).map(function(i){ return i.desc+'|'+i.qty; }).join(';')].join('#');
   };
-  var rank=function(r){ return /-\d+$/.test(String(r.id))?2:(r.renamedFrom?0:1); };
+  var baseId=function(id){ return String(id).replace(/^(.*\d)(?:-\d+|[A-Z])$/,'$1'); };   // SOL-050B / SOL-050-2 -> SOL-050
+  var rank=function(r){ var id=String(r.id); return baseId(id)===id?0:(r.renamedFrom?1:2); };   // fica o pedido com o número ORIGINAL
   var groups={};
-  out.requests.forEach(function(r){ if(!r.createdAt) return; (groups[sig(r)]=groups[sig(r)]||[]).push(r); });
+  out.requests.forEach(function(r){ if(!r.createdAt) return; var gk=sig(r)+'#'+baseId(r.id); (groups[gk]=groups[gk]||[]).push(r); });   // só são cópias se o NÚMERO também for da mesma família
   var drop={}, nDrop=0;
   Object.keys(groups).forEach(function(k){
     var g=groups[k]; if(g.length<2) return;
