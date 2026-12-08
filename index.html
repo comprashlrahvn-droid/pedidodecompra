@@ -3913,7 +3913,7 @@ function renderDonModal(){
       +(donIsRequester(d)?'<button class="btn btn-outline btn-sm" onclick="donSetStatus(\''+esc(d.id)+'\',\'disp\')">Desistir da doação</button>':'')+'</div></div>';
   }
   if(d.status==='doado') acts+='<div class="don-box" style="background:#e8f0fb;border-color:#b9cdee;">✅ Doado'+(d.acceptedBy?' para <b>'+esc(d.acceptedBy.sector)+'</b>':'')+'.</div>';
-  var mg=donCanManage(d)?'<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px;">'+(donIsDonor(d)?'<button class="btn btn-outline btn-sm" onclick="openDonForm(\''+esc(d.id)+'\')">✏️ Editar</button>':'')+'<button class="btn btn-outline btn-sm" onclick="donCancel(\''+esc(d.id)+'\')">🗑 Cancelar doação</button></div>':'';
+  var mg=donIsDonor(d)?'<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px;">'+(donIsDonor(d)?'<button class="btn btn-outline btn-sm" onclick="openDonForm(\''+esc(d.id)+'\')">✏️ Editar</button>':'')+'<button class="btn btn-outline btn-sm" onclick="donCancel(\''+esc(d.id)+'\')">🗑 Cancelar doação</button></div>':'';
   document.getElementById('donDetail').innerHTML='<div class="don-det">'+gal+'<div class="don-info"><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;"><span class="badge '+st[1]+'">'+st[0]+'</span><span style="font-size:12px;color:var(--ink-3);">cadastrado '+donDays(d)+'</span></div>'
     +'<h2 style="margin:8px 0 2px;font-family:Nunito,sans-serif;font-size:20px;color:var(--ink);">'+esc(d.title)+'</h2>'
     +'<div class="don-row"><span>Quantidade</span><b>'+esc(d.qty||'1')+(d.unit?' '+esc(d.unit):'')+'</b></div><div class="don-row"><span>Estado</span><b>'+esc(d.cond||'—')+'</b></div><div class="don-row"><span>Setor doador</span><b>'+esc(d.sector)+'</b></div><div class="don-row"><span>Cadastrado por</span><b>'+esc(d.userName||'—')+'</b></div>'
@@ -3973,7 +3973,7 @@ function donSetStatus(id,st){
   saveDB(); renderDonModal(); renderDoacoes();
 }
 function donCancel(id){
-  var d=(DB.donations||[]).find(function(x){ return x.id===id; }); if(!d||!donCanManage(d)) return;
+  var d=(DB.donations||[]).find(function(x){ return x.id===id; }); if(!d||!donIsDonor(d)){ if(d) toast('Somente quem cadastrou a doação pode cancelá-la.','error'); return; }
   if(!confirm('Cancelar a doação "'+d.title+'"? Ela deixará de aparecer para os outros setores.')) return;
   var by=(d.status==='pend'||d.status==='res')?d.acceptedBy:null;
   d.status='canc'; donLog(d,'Cancelada por '+CU.name); saveDB();
@@ -6257,7 +6257,7 @@ function dbMerge(a,b){
   };
   var tu=tomb((a.deletedUsers||[]).concat(b.deletedUsers||[]));
   var tr=tomb((a.deletedRequests||[]).concat(b.deletedRequests||[]));
-  var mergeList=function(la,lb,keyFn,tmb){
+  var mergeList=function(la,lb,keyFn,tmb,adv){
     var map={}, order=[], ak={}, bk={};
     (la||[]).forEach(function(x){ var k=keyFn(x); ak[k]=1; if(!(k in map)) order.push(k); map[k]={r:x,src:'a'}; });
     (lb||[]).forEach(function(x){
@@ -6265,13 +6265,17 @@ function dbMerge(a,b){
       var o=map[k];
       if(!o){ map[k]={r:x,src:'b'}; order.push(k); return; }
       var tb=ts(x), ta=ts(o.r);
-      if(tb>=ta){ map[k]={r:x,src:'b'}; } else { map[k]={r:o.r,src:'a'}; }
+      // Decisão de alçada nunca é desfeita por um registro ainda "pendente", mesmo que o relógio de outro aparelho esteja atrasado
+      if(adv && adv(x,o.r)){ map[k]={r:x,src:'b',forced:true}; }
+      else if(adv && adv(o.r,x)){ map[k]={r:o.r,src:'a',forced:true}; }
+      else if(tb>=ta){ map[k]={r:x,src:'b'}; } else { map[k]={r:o.r,src:'a'}; }
     });
     var res=[];
     order.forEach(function(k){
       var e=map[k], t=tmb[k];
       var removed=(t!==undefined && t>=ts(e.r));
       if(removed){ if(bk[k]) needsB=true; if(ak[k]) needsA=true; return; }
+      if(e.forced){ if(e.src==='b') needsA=true; else needsB=true; }
       if(e.src==='b' && (!(k in ak) || ts(e.r)>ts((la||[]).filter(function(y){ return keyFn(y)===k; })[0]))) needsA=true;
       if(e.src==='a' && (!(k in bk) || ts(e.r)>ts((lb||[]).filter(function(y){ return keyFn(y)===k; })[0]))) needsB=true;
       res.push(e.r);
@@ -6284,7 +6288,9 @@ function dbMerge(a,b){
   Object.keys(a).forEach(function(k){ out[k]=a[k]; });
   Object.keys(b).forEach(function(k){ out[k]=b[k]; });
   out.users=mergeList(a.users,b.users,uKey,tu);
-  out.requests=mergeList(a.requests,b.requests,rKey,tr);
+  var alcDecided=function(r){ var st=r&&r.alcada&&r.alcada.status; return st==='aprovada'||st==='rejeitada'; };
+  var alcAdv=function(x,y){ return alcDecided(x)&&!!y&&!!y.alcada&&y.alcada.status==='pendente'&&String(x.alcada.requestedAt||'')===String(y.alcada.requestedAt||''); };
+  out.requests=mergeList(a.requests,b.requests,rKey,tr,alcAdv);
   // Cópias IDÊNTICAS da mesma solicitação (mesma data/hora de criação, mesmo requisitante, mesmos itens)
   // nunca são pedidos diferentes: mantém só uma e registra a exclusão das demais (impede a multiplicação).
   var sig=function(r){
