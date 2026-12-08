@@ -3843,8 +3843,9 @@ var DON_ST={disp:['Disponível','badge-green'],pend:['Aguardando aprovação','b
 function donSec(u){ var s=u&&u.sector?String(u.sector).trim():''; return s==='—'?'':s; }
 function donMine(d){ return !!CU&&(d.userId===CU.id||(donSec(CU)&&d.sector===donSec(CU))); }
 function donCanManage(d){ return !!CU&&(donMine(d)||isMaster()||isAdmin()); }
-function donCanAccept(d){ return !!CU&&d.status==='disp'&&!donMine(d); }
-function donIsRequester(d){ return !!CU&&!!d.acceptedBy&&(d.acceptedBy.userId===CU.id||(donSec(CU)&&donSec(CU)===d.acceptedBy.sector)); }
+function donIsDonor(d){ return !!CU&&String(d.userId)===String(CU.id); }   // doador = SOMENTE quem cadastrou a doação
+function donCanAccept(d){ return !!CU&&d.status==='disp'&&!donIsDonor(d); }
+function donIsRequester(d){ return !!CU&&!donIsDonor(d)&&!!d.acceptedBy&&(d.acceptedBy.userId===CU.id||(donSec(CU)&&donSec(CU)===d.acceptedBy.sector)); }
 function donDays(d){ var n=Math.floor((Date.now()-new Date(d.createdAt))/864e5); return n<=0?'hoje':(n===1?'ontem':'há '+n+' dias'); }
 function donDriveUrl(id,w){ return 'https://lh3.googleusercontent.com/d/'+id+'=w'+w; }
 function donThumb(i){ return i?(i.thumb||i.data||(i.id?donDriveUrl(i.id,400):'')):''; }
@@ -3852,9 +3853,9 @@ function donBig(i){ return i?(i.id?donDriveUrl(i.id,1000):(i.data||i.thumb||''))
 function updateDonBadge(){
   var nb=document.getElementById('navDON'); if(!nb||!CU) return;
   var L=DB.donations||[];
-  var n=L.filter(function(d){ return d.status==='disp'&&!donMine(d); }).length,
-      ap=L.filter(function(d){ return d.status==='pend'&&donMine(d); }).length,
-      ent=L.filter(function(d){ return d.status==='res'&&donMine(d); }).length, pend=ap+ent;
+  var n=L.filter(function(d){ return d.status==='disp'&&!donIsDonor(d); }).length,
+      ap=L.filter(function(d){ return d.status==='pend'&&donIsDonor(d); }).length,
+      ent=L.filter(function(d){ return d.status==='res'&&donIsDonor(d); }).length, pend=ap+ent;
   nb.textContent=pend?('!'+(n||'')):n; nb.style.display=(n||pend)?'inline':'none';
   nb.title=(ap?ap+' pedido(s) de reserva aguardando a sua aprovação. ':'')+(ent?ent+' doação(ões) reservada(s) aguardando entrega. ':'')+(n?n+' disponível(is)':'');
 }
@@ -3863,7 +3864,7 @@ function renderDoacoes(){
   var root=document.getElementById('donRoot'); if(!root) return;
   var all=(DB.donations||[]).filter(function(d){ return d.status!=='canc'; });
   var c={disp:0,pend:0,res:0,doado:0}; all.forEach(function(d){ c[d.status]=(c[d.status]||0)+1; });
-  var apMine=all.filter(function(d){ return d.status==='pend'&&donMine(d); }).length;
+  var apMine=all.filter(function(d){ return d.status==='pend'&&donIsDonor(d); }).length;
   var secs={}; all.forEach(function(d){ secs[d.sector]=1; });
   root.innerHTML='<div class="cu-top"><div><div class="cu-h">🎁 Tenho para doar</div><div class="cu-sub">Itens sem uso nos setores — veja o que está disponível e aceite o que o seu setor precisar</div></div><div class="cu-actions"><button class="btn btn-green btn-sm" onclick="openDonForm()">＋ Cadastrar doação</button></div></div>'
     +'<div class="cu-kpis" style="grid-template-columns:repeat(auto-fit,minmax(150px,1fr));margin-bottom:12px;"><div class="stat-card"><div class="stat-lbl">Disponíveis</div><div class="stat-val">'+(c.disp||0)+'</div></div><div class="stat-card yellow"><div class="stat-lbl">Aguardando aprovação</div><div class="stat-val">'+(c.pend||0)+'</div></div><div class="stat-card yellow"><div class="stat-lbl">Reservadas</div><div class="stat-val">'+(c.res||0)+'</div></div><div class="stat-card"><div class="stat-lbl">Já doadas</div><div class="stat-val">'+(c.doado||0)+'</div></div></div>'
@@ -3898,21 +3899,21 @@ function renderDonModal(){
   var gal=imgs.length?'<div class="don-gal"><img class="don-main" src="'+esc(donBig(imgs[DON.main]||imgs[0]))+'" alt="" onclick="donLightbox()" onerror="this.onerror=null;this.src=\''+esc(donThumb(imgs[DON.main]||imgs[0]))+'\'">'
     +(imgs.length>1?'<div class="don-ths">'+imgs.map(function(im,i){ return '<img src="'+esc(donThumb(im)||donBig(im))+'" class="'+(i===DON.main?'on':'')+'" onclick="donSetMain('+i+')" alt="">'; }).join('')+'</div>':'')+'</div>':'<div class="don-gal"><div class="don-noimg">🎁<br><small>sem fotos</small></div></div>';
   var acts='';
-  if(donCanAccept(d)) acts+='<div class="don-box"><div style="font-weight:800;margin-bottom:6px;">✋ O seu setor precisa deste item?</div><textarea class="fc" id="donMsg" rows="2" placeholder="Mensagem para o setor doador (opcional): quando e quem vai retirar, para que será usado..."></textarea><button class="btn btn-green" style="margin-top:8px;" onclick="donRequest(\''+esc(d.id)+'\')">Reservar'+(donSec(CU)?' para '+esc(donSec(CU)):'')+'</button><div style="font-size:12px;color:var(--ink-3);margin-top:6px;">O setor doador vai aprovar ou recusar o pedido e você será avisado por e-mail.</div></div>';
+  if(donCanAccept(d)) acts+='<div class="don-box"><div style="font-weight:800;margin-bottom:6px;">🙋 Você precisa deste item?</div><textarea class="fc" id="donMsg" rows="2" placeholder="Mensagem para o setor doador (opcional): quando e quem vai retirar, para que será usado..."></textarea><button class="btn btn-green" style="margin-top:8px;" onclick="donRequest(\''+esc(d.id)+'\')">🙋 Eu quero — reservar</button><div style="font-size:12px;color:var(--ink-3);margin-top:6px;">O setor doador vai aprovar ou recusar o pedido e você será avisado por e-mail.</div></div>';
   if(d.status==='pend'&&d.acceptedBy){
     var ab=d.acceptedBy;
     acts+='<div class="don-box" style="border-color:var(--b-warn);background:var(--t-warn);"><div style="font-weight:800;">⏳ Reserva pedida por '+esc(ab.sector)+' — aguardando aprovação do setor doador</div><div style="font-size:12.5px;margin-top:3px;">Pedido de <b>'+esc(ab.name)+'</b> em '+esc(new Date(ab.at).toLocaleString('pt-BR'))+(ab.msg?'<br>“'+esc(ab.msg)+'”':'')+'</div>';
-    if(donCanManage(d)) acts+='<textarea class="fc" id="donReason" rows="2" style="margin-top:8px;" placeholder="Observação ou motivo (opcional) — será enviado ao setor solicitante por e-mail"></textarea><div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;"><button class="btn btn-green btn-sm" onclick="donDecide(\''+esc(d.id)+'\',true)">✅ Aprovar reserva</button><button class="btn btn-danger btn-sm" onclick="donDecide(\''+esc(d.id)+'\',false)">✖ Recusar</button></div>';
+    if(donIsDonor(d)) acts+='<textarea class="fc" id="donReason" rows="2" style="margin-top:8px;" placeholder="Observação ou motivo (opcional) — será enviado ao setor solicitante por e-mail"></textarea><div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;"><button class="btn btn-green btn-sm" onclick="donDecide(\''+esc(d.id)+'\',true)">✅ Aprovar reserva</button><button class="btn btn-danger btn-sm" onclick="donDecide(\''+esc(d.id)+'\',false)">✖ Recusar</button></div>';
     else if(donIsRequester(d)) acts+='<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;"><button class="btn btn-outline btn-sm" onclick="donSetStatus(\''+esc(d.id)+'\',\'disp\')">Cancelar pedido de reserva</button></div>';
     acts+='</div>';
   }
   if(d.status==='res'&&d.acceptedBy){
     acts+='<div class="don-box" style="border-color:var(--b-ok);background:var(--t-ok);"><div style="font-weight:800;">✅ Reservado para '+esc(d.acceptedBy.sector)+'</div><div style="font-size:12.5px;margin-top:3px;">Pedido de <b>'+esc(d.acceptedBy.name)+'</b> em '+esc(new Date(d.acceptedBy.at).toLocaleString('pt-BR'))+(d.acceptedBy.approvedBy?' • aprovado por <b>'+esc(d.acceptedBy.approvedBy)+'</b>':'')+(d.acceptedBy.msg?'<br>“'+esc(d.acceptedBy.msg)+'”':'')+'</div><div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;">'
       +(donCanManage(d)?'<button class="btn btn-green btn-sm" onclick="donSetStatus(\''+esc(d.id)+'\',\'doado\')">✅ Confirmar entrega</button><button class="btn btn-outline btn-sm" onclick="donSetStatus(\''+esc(d.id)+'\',\'disp\')">↩ Liberar reserva</button>':'')
-      +(donIsRequester(d)&&!donCanManage(d)?'<button class="btn btn-outline btn-sm" onclick="donSetStatus(\''+esc(d.id)+'\',\'disp\')">Desistir da doação</button>':'')+'</div></div>';
+      +(donIsRequester(d)?'<button class="btn btn-outline btn-sm" onclick="donSetStatus(\''+esc(d.id)+'\',\'disp\')">Desistir da doação</button>':'')+'</div></div>';
   }
   if(d.status==='doado') acts+='<div class="don-box" style="background:#e8f0fb;border-color:#b9cdee;">✅ Doado'+(d.acceptedBy?' para <b>'+esc(d.acceptedBy.sector)+'</b>':'')+'.</div>';
-  var mg=donCanManage(d)?'<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px;"><button class="btn btn-outline btn-sm" onclick="openDonForm(\''+esc(d.id)+'\')">✏️ Editar</button><button class="btn btn-outline btn-sm" onclick="donCancel(\''+esc(d.id)+'\')">🗑 Cancelar doação</button></div>':'';
+  var mg=donCanManage(d)?'<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px;">'+(donIsDonor(d)?'<button class="btn btn-outline btn-sm" onclick="openDonForm(\''+esc(d.id)+'\')">✏️ Editar</button>':'')+'<button class="btn btn-outline btn-sm" onclick="donCancel(\''+esc(d.id)+'\')">🗑 Cancelar doação</button></div>':'';
   document.getElementById('donDetail').innerHTML='<div class="don-det">'+gal+'<div class="don-info"><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;"><span class="badge '+st[1]+'">'+st[0]+'</span><span style="font-size:12px;color:var(--ink-3);">cadastrado '+donDays(d)+'</span></div>'
     +'<h2 style="margin:8px 0 2px;font-family:Nunito,sans-serif;font-size:20px;color:var(--ink);">'+esc(d.title)+'</h2>'
     +'<div class="don-row"><span>Quantidade</span><b>'+esc(d.qty||'1')+(d.unit?' '+esc(d.unit):'')+'</b></div><div class="don-row"><span>Estado</span><b>'+esc(d.cond||'—')+'</b></div><div class="don-row"><span>Setor doador</span><b>'+esc(d.sector)+'</b></div><div class="don-row"><span>Cadastrado por</span><b>'+esc(d.userName||'—')+'</b></div>'
@@ -3942,7 +3943,7 @@ function donRequest(id){
 }
 // Setor doador APROVA (vira "Reservado") ou RECUSA (volta a "Disponível")
 function donDecide(id,ok){
-  var d=(DB.donations||[]).find(function(x){ return x.id===id; }); if(!d||d.status!=='pend'||!d.acceptedBy||!donCanManage(d)){ toast('Este pedido já foi decidido ou cancelado.','error'); renderDonModal(); renderDoacoes(); return; }
+  var d=(DB.donations||[]).find(function(x){ return x.id===id; }); if(!d||d.status!=='pend'||!d.acceptedBy||!donIsDonor(d)){ toast('Este pedido já foi decidido ou cancelado, ou você não é o doador.','error'); renderDonModal(); renderDoacoes(); return; }
   var why=((document.getElementById('donReason')||{}).value||'').trim(), by=d.acceptedBy;
   if(!ok&&!confirm('Recusar a reserva pedida por '+by.sector+'? A doação volta a ficar disponível e o setor será avisado por e-mail.')) return;
   var mailx={acceptedBySector:by.sector,acceptedByName:by.name,msg:why};
@@ -3963,10 +3964,11 @@ function donSetStatus(id,st){
   var d=(DB.donations||[]).find(function(x){ return x.id===id; }); if(!d) return;
   if(st==='doado'){ if(!donCanManage(d)) return; d.status='doado'; donLog(d,'Entrega confirmada'); }
   else if(st==='disp'){
-    var by=d.acceptedBy, wasPend=d.status==='pend', donor=donMine(d);
+    if(!donCanManage(d)&&!donIsRequester(d)) return;
+    var by=d.acceptedBy, wasPend=d.status==='pend', asReq=donIsRequester(d);
     d.status='disp'; d.acceptedBy=null;
-    donLog(d,(donor?'Reserva liberada por ':(wasPend?'Pedido de reserva cancelado por ':'Desistência de '))+CU.name);
-    if(!donor) donMail(d,'desistencia',{acceptedByName:CU.name,acceptedBySector:by?by.sector:''});   // quem não é do setor doador desistiu: avisa o doador
+    donLog(d,(asReq?(wasPend?'Pedido de reserva cancelado por ':'Desistência de '):'Reserva liberada por ')+CU.name);
+    if(asReq) donMail(d,'desistencia',{acceptedByName:CU.name,acceptedBySector:by?by.sector:''});   // quem não é do setor doador desistiu: avisa o doador
   }
   saveDB(); renderDonModal(); renderDoacoes();
 }
@@ -3992,7 +3994,7 @@ function donProcessImage(file){
   });
 }
 function openDonForm(id){
-  var d=id?(DB.donations||[]).find(function(x){ return x.id===id; }):null; if(d&&!donCanManage(d)) return;
+  var d=id?(DB.donations||[]).find(function(x){ return x.id===id; }):null; if(d&&!donIsDonor(d)){ toast('Somente quem cadastrou a doação pode editá-la.','error'); return; }
   document.getElementById('dfTitleH').textContent=d?'✏️ Editar doação':'＋ Cadastrar doação';
   document.getElementById('dfId').value=d?d.id:'';
   var secs=costKnownSectors(), mine=d?d.sector:donSec(CU); if(mine&&secs.indexOf(mine)<0) secs.push(mine);
@@ -4034,7 +4036,7 @@ async function saveDonation(){
     images.forEach(function(r,i){ if(i>0&&r.id) delete r.thumb; });
     var now=new Date().toISOString(), id=document.getElementById('dfId').value;
     if(!Array.isArray(DB.donations)) DB.donations=[];
-    if(id){ var d=DB.donations.find(function(x){ return x.id===id; }); if(!d) throw new Error('Doação não encontrada.'); Object.assign(d,o,{images:images}); donLog(d,'Editada por '+CU.name); }
+    if(id){ var d=DB.donations.find(function(x){ return x.id===id; }); if(!d) throw new Error('Doação não encontrada.'); if(!donIsDonor(d)) throw new Error('Somente quem cadastrou a doação pode editá-la.'); Object.assign(d,o,{images:images}); donLog(d,'Editada por '+CU.name); }
     else { var nd=Object.assign({id:'D'+Date.now().toString(36)+Math.random().toString(36).slice(2,5),userId:CU.id,userName:CU.name,status:'disp',acceptedBy:null,images:images,createdAt:now,updatedAt:now,history:[]},o); donLog(nd,'Cadastrada por '+CU.name+' ('+o.sector+')'); nd.updatedAt=now; DB.donations.push(nd); }
     saveDB(); closeModal('donFormModal'); renderDoacoes();
     toast(fallback?'Doação salva. Sem acesso ao Google Drive: as fotos foram guardadas dentro do sistema (menor qualidade). Atualize o GAS (v3.5).':'Doação cadastrada!',fallback?'info':'success');
@@ -4527,6 +4529,29 @@ function confirmRequestAlcada(){
   showDetail(rid);
 }
 
+// Alçada rejeitada → a solicitação passa a "Recusada" (usado na decisão do aprovador e na autocorreção ao sincronizar)
+function recusarPorAlcada(r,aprovador,obs){
+  const motivo='Alçada rejeitada por '+aprovador+(obs?' — '+obs:''), now=new Date().toISOString();
+  r.closure={type:'recusada',reason:motivo,by:aprovador,byId:CU?CU.id:null,at:now,prevStatus:r.status,alcada:true};
+  (r.items||[]).forEach(function(it){
+    const si=it.itemStatus||0;
+    if(si===0||si===5||si===6){
+      it.itemStatus=4; it.itemReason=motivo; it.closedByReq=true; it.updatedAt=now;
+      if(!Array.isArray(it.history)) it.history=[];
+      it.history.push({at:now,by:aprovador,text:'Item recusado junto com a solicitação — '+motivo});
+    }
+  });
+  applyStatus(r,ST_RECUSADA,{reason:motivo});
+}
+// Autocorreção: alçada já rejeitada mas solicitação parada em "Aguardando Aprovação" (ex.: decisão tomada em aparelho com versão antiga)
+function healAlcadaRejeitadas(db){
+  let n=0;
+  ((db&&db.requests)||[]).forEach(function(r){
+    if(r.alcada && r.alcada.status==='rejeitada' && r.status===3){ recusarPorAlcada(r,r.alcada.approvedBy||r.alcada.approverName||'aprovador',r.alcada.obs||''); n++; }
+  });
+  return n;
+}
+
 function resolveAlcada(reqId,decision){
   const r=DB.requests.find(function(x){ return x.id===reqId; }); if(!r||!r.alcada) return;
   const designated=String(r.alcada.approverId)===String(CU.id);
@@ -4540,20 +4565,7 @@ function resolveAlcada(reqId,decision){
   const ok=(decision==='aprovada');
   touchReq(r,'alcada','Alçada '+(ok?'APROVADA':'REJEITADA')+' por '+CU.name+(obs?' — '+obs:''));
   if(ok && r.status===3) applyStatus(r,4,{reason:'Alçada aprovada'});
-  if(!ok && r.status<8){
-    // Alçada rejeitada → a solicitação passa a "Recusada" (antes ficava em "Aguardando aprovação de alçada")
-    const motivo='Alçada rejeitada por '+CU.name+(obs?' — '+obs:''), now=new Date().toISOString();
-    r.closure={type:'recusada',reason:motivo,by:CU.name,byId:CU.id,at:now,prevStatus:r.status,alcada:true};
-    (r.items||[]).forEach(function(it){
-      const si=it.itemStatus||0;
-      if(si===0||si===5||si===6){
-        it.itemStatus=4; it.itemReason=motivo; it.closedByReq=true; it.updatedAt=now;
-        if(!Array.isArray(it.history)) it.history=[];
-        it.history.push({at:now,by:CU.name,text:'Item recusado junto com a solicitação — '+motivo});
-      }
-    });
-    applyStatus(r,ST_RECUSADA,{reason:motivo});
-  }
+  if(!ok && r.status<8) recusarPorAlcada(r,CU.name,obs);
   saveDB();
 
   const titulo=ok?'✅ Alçada Aprovada por '+CU.name:'❌ Alçada Rejeitada por '+CU.name;
@@ -5381,7 +5393,7 @@ function closeRequest(r,type,reason){
 function reopenReq(reqId,target){
   if(!isAdmin()){ toast('Somente a equipe de Compras pode reabrir.','error'); return; }
   const r=DB.requests.find(function(x){ return x.id===reqId; }); if(!r||r.status<9) return;
-  const ns=(target!==undefined&&target!==null)?target:((r.closure&&r.closure.prevStatus<8)?r.closure.prevStatus:1);
+  let ns=(target!==undefined&&target!==null)?target:((r.closure&&r.closure.prevStatus<8)?r.closure.prevStatus:1);
   const old=r.status, now=new Date().toISOString();
   (r.items||[]).forEach(function(it){
     if(it.closedByReq){
@@ -5391,6 +5403,12 @@ function reopenReq(reqId,target){
     }
   });
   if(r.alcada && r.alcada.status==='cancelada') r.alcada.status='pendente';
+  if(r.alcada && r.alcada.status==='rejeitada'){
+    if(!r.alcada.history) r.alcada.history=[];
+    r.alcada.history.push({approverId:r.alcada.approverId,approverName:r.alcada.approverName,requestedAt:r.alcada.requestedAt,value:r.alcada.value,status:'rejeitada',approvedBy:r.alcada.approvedBy,approvedAt:r.alcada.approvedAt,obs:r.alcada.obs});
+    r.alcada.status='';
+    if(ns===3) ns=2;   // sem alçada pendente, não volta para "Aguardando Aprovação"
+  }
   r.closure=null;
   applyStatus(r,ns,{reason:'Solicitação reaberta'});
   saveWithBigResult(reqId+' foi reaberta','Status alterado e gravado no banco de dados.',reqId+': alteração NÃO gravada no banco'); emailUser(r,old);
@@ -6426,6 +6444,7 @@ function processGasLoad(text,opts){
     var m=dbMerge(DB._isSeed?stripSeed(DB):DB,data);
     DB=m.db; DB._rev=data._rev||DB._rev; delete DB._isSeed;
     migrarRequisicoes(DB.requests); normalizeDB(DB);
+    if(healAlcadaRejeitadas(DB)) m.needsB=true;
     (DB.users||[]).forEach(function(u){ if(!u.notifications) u.notifications=[]; });
     if(CU){ var cu=DB.users.find(function(x){ return x.id===CU.id; }); if(cu) CU=cu; }
     persistLocal();
@@ -6448,9 +6467,11 @@ function adoptServerDb(serverDb){
   var m=dbMerge(DB,serverDb);
   DB=m.db;
   migrarRequisicoes(DB.requests); normalizeDB(DB);
+  var healed=healAlcadaRejeitadas(DB);
   (DB.users||[]).forEach(function(u){ if(!u.notifications) u.notifications=[]; });
   if(CU){ var cu=DB.users.find(function(x){ return x.id===CU.id; }); if(cu) CU=cu; }
   persistLocal();
+  if(healed) setTimeout(syncToGAS,200);
   if(CU){ try{ refreshAll(); }catch(e){} }
 }
 // ═══ ERROS CLAROS DO BANCO (falta de espaço / sem conexão) ═══
