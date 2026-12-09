@@ -1591,6 +1591,10 @@ input[type=file]::file-selector-button:hover{background:rgba(47,227,160,.16);bor
 <div class="toast-wrap" id="toastWrap"></div>
 
 <script>
+// ── Relógio corrigido: usa a hora do SERVIDOR como referência (computadores com relógio errado não bagunçam a ordem das alterações) ──
+var CLOCK_OFFSET=0;
+function nowISO(){ return new Date(Date.now()+(Number(CLOCK_OFFSET)||0)).toISOString(); }
+
 // ════════════════════════════════════════════════════
 // CONFIGURAÇÃO DO BANCO DE DADOS (Google Apps Script)
 // Altere GAS_URL para a URL do seu Web App publicado
@@ -1730,9 +1734,9 @@ function dedupeRequestIds(d){
       used[nid]=1;
       const oldKey=id+'|'+(g[i].createdAt||'');
       g[i].renamedFrom=id; g[i].id=nid;
-      d.deletedRequests=(d.deletedRequests||[]).concat([{k:oldKey,at:new Date().toISOString()}]);   // a versão com o número antigo não volta
+      d.deletedRequests=(d.deletedRequests||[]).concat([{k:oldKey,at:nowISO()}]);   // a versão com o número antigo não volta
       if(!Array.isArray(g[i].activity)) g[i].activity=[];
-      g[i].activity.push({at:new Date().toISOString(),by:'Sistema',byId:null,type:'status',text:'Número repetido corrigido: '+id+' → '+nid});
+      g[i].activity.push({at:nowISO(),by:'Sistema',byId:null,type:'status',text:'Número repetido corrigido: '+id+' → '+nid});
       changed=true;
     }
   });
@@ -1753,7 +1757,7 @@ function migrarRequisicoes(requests){
       if(!Array.isArray(it.history)) it.history=[];
       if(!it.updatedAt)              it.updatedAt=r.updatedAt||r.createdAt||r.date||'';
     });
-    if(!r.updatedAt)      r.updatedAt = r.createdAt || r.date || new Date().toISOString();
+    if(!r.updatedAt)      r.updatedAt = r.createdAt || r.date || nowISO();
     if(!r.statusHistory)  r.statusHistory = [];
     if(!Array.isArray(r.activity)) r.activity = [];
     if(r.closure===undefined) r.closure = null;
@@ -1785,7 +1789,7 @@ function loadDB(){
   return d;
 }
 function saveDB(opts){
-  DB._savedAt = new Date().toISOString();
+  DB._savedAt = nowISO();
   const json = JSON.stringify(DB);
   if(json.length>6000000 && !window.__bigWarned){ window.__bigWarned=true; setTimeout(function(){ try{ toast('⚠ O banco de dados está grande ('+(json.length/1048576).toFixed(1)+' MB). Avise o administrador: rode a função diagnostico no GAS.','warning'); }catch(e){} },50); }
   // PRIMEIRO: salvar localmente (síncrono, instantâneo)
@@ -1951,7 +1955,7 @@ function doRegister(){
   if(pass.length<6){ toast('Senha mínimo 6 caracteres.','error'); return; }
   if(DB.users.find(u=>String(u.email).trim().toLowerCase()===email.toLowerCase())){ toast('E-mail já cadastrado.','error'); return; }
   const id=Date.now();   // número único entre aparelhos (evita dois usuários com o mesmo id)
-  const nowIso=new Date().toISOString();
+  const nowIso=nowISO();
   DB.users.push({id,name,email,pass,role:'user',sector,status:'pending',createdAt:nowIso,updatedAt:nowIso});
   saveDB({noSync:true});
   showActionResult('loading','Enviando cadastro...');
@@ -2221,7 +2225,7 @@ let _alcadaSelectedUserId = null;
 
 // ── FORM ──
 function prepForm(){
-  if(!document.getElementById('reqDate').value) document.getElementById('reqDate').value=new Date().toISOString().split('T')[0];
+  if(!document.getElementById('reqDate').value) document.getElementById('reqDate').value=nowISO().split('T')[0];
   if(!document.getElementById('reqName').value) document.getElementById('reqName').value=CU.name;
   if(document.getElementById('itemsBody').children.length===0) addItem();
 }
@@ -2328,7 +2332,7 @@ function submitReq(){
     if(!desc){ toast('Preencha descrição de todos os itens.','error'); return; }
     items.push({desc,qty,cat,valorUnit:0,qtdRecebida:0,itemStatus:0,itemObs:''}); }
   const req={id:newRequestId(),userId:CU.id,requester:name,date,type,status:0,
-    justification:just,items,value:0,createdAt:new Date().toISOString(),updatedAt:new Date().toISOString(),sector:CU.sector||'',attendedBy:null,closure:null,activity:[],chat:[],
+    justification:just,items,value:0,createdAt:nowISO(),updatedAt:nowISO(),sector:CU.sector||'',attendedBy:null,closure:null,activity:[],chat:[],
     alcada:{requested:false,requestedAt:'',approvedBy:'',approvedAt:'',status:'',obs:''}};
   // Salvar arquivos anexados diretamente no request
   req.attachments = attachedFiles.map(f=>({id:f.id,name:f.name,type:f.type,size:f.size,data:f.data}));
@@ -2452,7 +2456,7 @@ function cpReadMap(){
 }
 function cpMarkRead(reqId){
   if(!CU) return;
-  const m=cpReadMap(); m[reqId]=new Date().toISOString();
+  const m=cpReadMap(); m[reqId]=nowISO();
   try{ localStorage.setItem(cpKey(),JSON.stringify(m)); }catch(e){}
 }
 function cpMsgTs(m){
@@ -3012,7 +3016,7 @@ function openCostModal(id){
   document.getElementById('cmId').value=c?c.id:'';
   document.getElementById('cmSector').innerHTML=en.map(function(s){ return '<option'+((c?c.sector:COST.sector)===s?' selected':'')+'>'+esc(s)+'</option>'; }).join('');
   document.getElementById('cmCat').innerHTML=costCats().map(function(s){ return '<option'+((c?c.cat:COST.cat)===s?' selected':'')+'>'+esc(s)+'</option>'; }).join('');
-  document.getElementById('cmDate').value=c?c.date:new Date().toISOString().slice(0,10);
+  document.getElementById('cmDate').value=c?c.date:nowISO().slice(0,10);
   document.getElementById('cmValue').value=c?fmtNumBR(c.value):'';
   document.getElementById('cmDesc').value=c?(c.desc||''):'';
   document.getElementById('costModal').classList.remove('hidden');
@@ -3024,7 +3028,7 @@ function saveCost(){
   if(!o.sector||!o.cat){ toast('Escolha o setor e a categoria.','error'); return; }
   if(!o.date){ toast('Informe a data do custo.','error'); return; }
   if(!(o.value>0)){ toast('Informe um valor maior que zero.','error'); return; }
-  var now=new Date().toISOString(), id=document.getElementById('cmId').value;
+  var now=nowISO(), id=document.getElementById('cmId').value;
   if(!Array.isArray(DB.costs)) DB.costs=[];
   if(id){ var c=DB.costs.find(function(x){ return x.id===id; }); if(!c) return; Object.assign(c,o,{updatedAt:now}); }
   else DB.costs.push(Object.assign({id:'C'+Date.now().toString(36)+Math.random().toString(36).slice(2,6),createdAt:now,updatedAt:now,by:CU.name},o));
@@ -3035,7 +3039,7 @@ function deleteCost(id){
   var c=(DB.costs||[]).find(function(x){ return x.id===id; }); if(!c) return;
   if(!confirm('Excluir este lançamento de '+brl(c.value)+' ('+c.sector+' / '+c.cat+')?')) return;
   DB.costs=DB.costs.filter(function(x){ return x.id!==id; });
-  DB.deletedCosts=(DB.deletedCosts||[]).concat([{k:String(id),at:new Date().toISOString()}]);
+  DB.deletedCosts=(DB.deletedCosts||[]).concat([{k:String(id),at:nowISO()}]);
   saveDB(); toast('Lançamento excluído.','success'); renderCustos();
 }
 var _csList=[], _csHidden=[];
@@ -3074,7 +3078,7 @@ function removeCostSector(i){
 }
 function saveCostSectors(){
   var sel=csChecked();
-  DB.costCfg={sectors:sel,hidden:_csHidden.slice(),updatedAt:new Date().toISOString()};
+  DB.costCfg={sectors:sel,hidden:_csHidden.slice(),updatedAt:nowISO()};
   saveDB(); closeModal('costSectorsModal'); toast('Setores atualizados.','success');
   if(sel.indexOf(COST.sector)<0) COST.sector=''; renderCustos();
 }
@@ -3170,7 +3174,7 @@ function openStockModal(id){
   document.getElementById('smId').value=m?m.id:'';
   document.getElementById('smStock').innerHTML=sl.map(function(s){ return '<option'+((m?m.stock:COST.stock)===s?' selected':'')+'>'+esc(s)+'</option>'; }).join('');
   document.getElementById('smType').value=m?m.type:(COST.stype||'in');
-  document.getElementById('smDate').value=m?m.date:new Date().toISOString().slice(0,10);
+  document.getElementById('smDate').value=m?m.date:nowISO().slice(0,10);
   document.getElementById('smValue').value=m?fmtNumBR(m.value):'';
   document.getElementById('smDoc').value=m?(m.doc||''):'';
   document.getElementById('smDesc').value=m?(m.desc||''):'';
@@ -3186,7 +3190,7 @@ function saveStockMove(){
   if(!o.stock){ toast('Escolha o estoque.','error'); return; }
   if(!o.date){ toast('Informe a data.','error'); return; }
   if(!(o.value>0)){ toast('Informe um valor maior que zero.','error'); return; }
-  var now=new Date().toISOString(), id=document.getElementById('smId').value;
+  var now=nowISO(), id=document.getElementById('smId').value;
   if(!Array.isArray(DB.stockMoves)) DB.stockMoves=[];
   if(id){ var m=DB.stockMoves.find(function(x){ return x.id===id; }); if(!m) return; Object.assign(m,o,{updatedAt:now}); }
   else DB.stockMoves.push(Object.assign({id:'E'+Date.now().toString(36)+Math.random().toString(36).slice(2,6),createdAt:now,updatedAt:now,by:CU.name},o));
@@ -3197,7 +3201,7 @@ function deleteStockMove(id){
   var m=(DB.stockMoves||[]).find(function(x){ return x.id===id; }); if(!m) return;
   if(!confirm('Excluir este movimento de '+brl(m.value)+' ('+m.stock+')?')) return;
   DB.stockMoves=DB.stockMoves.filter(function(x){ return x.id!==id; });
-  DB.deletedStockMoves=(DB.deletedStockMoves||[]).concat([{k:String(id),at:new Date().toISOString()}]);
+  DB.deletedStockMoves=(DB.deletedStockMoves||[]).concat([{k:String(id),at:nowISO()}]);
   saveDB(); toast('Movimento excluído.','success'); renderCustos();
 }
 var _stList=[];
@@ -3217,7 +3221,7 @@ function addStockCfg(){
 }
 function removeStockCfg(i){ _stList.splice(i,1); renderStockCfg(); }
 function saveStockCfg(){
-  DB.stockCfg={stocks:_stList.slice(),updatedAt:new Date().toISOString()};
+  DB.stockCfg={stocks:_stList.slice(),updatedAt:nowISO()};
   if(_stList.indexOf(COST.stock)<0) COST.stock='';
   saveDB(); closeModal('stockCfgModal'); toast('Estoques atualizados.','success'); renderCustos();
 }
@@ -3453,7 +3457,7 @@ async function impLoad(inp){
 }
 function impConfirm(){
   if(!isMaster()||!_imp) return;
-  var plan=_imp.plan, now=new Date().toISOString(), nf=_imp.name;
+  var plan=_imp.plan, now=nowISO(), nf=_imp.name;
   if(!Array.isArray(DB.costs)) DB.costs=[]; if(!Array.isArray(DB.stockMoves)) DB.stockMoves=[];
   var cIdx={}, mIdx={}; DB.costs.forEach(function(c){ cIdx[c.id]=c; }); DB.stockMoves.forEach(function(m){ mIdx[m.id]=m; });
   plan.costs.forEach(function(o){ var ex=cIdx[o.id]; if(ex) Object.assign(ex,o,{updatedAt:now,imported:true}); else DB.costs.push(Object.assign({createdAt:now,updatedAt:now,by:CU.name,imported:true,file:nf},o)); });
@@ -3472,7 +3476,7 @@ function impRemoveAll(){
   var nc=(DB.costs||[]).filter(function(c){ return c.imported; }).length, nm=(DB.stockMoves||[]).filter(function(m){ return m.imported; }).length;
   if(!nc&&!nm){ toast('Não há dados importados.','info'); return; }
   if(!confirm('Excluir TODOS os dados importados da planilha ('+nc+' custos e '+nm+' movimentos de estoque)?\n\nLançamentos feitos à mão não são afetados.')) return;
-  var now=new Date().toISOString();
+  var now=nowISO();
   DB.deletedCosts=(DB.deletedCosts||[]).concat(DB.costs.filter(function(c){ return c.imported; }).map(function(c){ return {k:String(c.id),at:now}; }));
   DB.deletedStockMoves=(DB.deletedStockMoves||[]).concat(DB.stockMoves.filter(function(m){ return m.imported; }).map(function(m){ return {k:String(m.id),at:now}; }));
   DB.costs=DB.costs.filter(function(c){ return !c.imported; }); DB.stockMoves=DB.stockMoves.filter(function(m){ return !m.imported; });
@@ -3624,7 +3628,7 @@ function saveAbcItem(){
   if(!o.month){ toast('Informe a competência (mês).','error'); return; }
   if(!o.item){ toast('Informe a descrição do item.','error'); return; }
   if(!(o.value>0)){ toast('Informe o valor total do item.','error'); return; }
-  var now=new Date().toISOString(), id=document.getElementById('aiId').value;
+  var now=nowISO(), id=document.getElementById('aiId').value;
   if(!Array.isArray(DB.abcItems)) DB.abcItems=[];
   if(id){ var x=DB.abcItems.find(function(i){ return i.id===id; }); if(!x) return; Object.assign(x,o,{updatedAt:now}); }
   else DB.abcItems.push(Object.assign({id:'A'+Date.now().toString(36)+Math.random().toString(36).slice(2,6),createdAt:now,updatedAt:now,by:CU.name},o));
@@ -3635,7 +3639,7 @@ function deleteAbcItem(id){
   var x=(DB.abcItems||[]).find(function(i){ return i.id===id; }); if(!x) return;
   if(!confirm('Excluir o item "'+x.item+'" ('+x.sector+', '+mkLabel(x.month)+')?')) return;
   DB.abcItems=DB.abcItems.filter(function(i){ return i.id!==id; });
-  DB.deletedAbcItems=(DB.deletedAbcItems||[]).concat([{k:String(id),at:new Date().toISOString()}]);
+  DB.deletedAbcItems=(DB.deletedAbcItems||[]).concat([{k:String(id),at:nowISO()}]);
   saveDB(); toast('Item excluído.','success'); renderCustos();
 }
 
@@ -3669,7 +3673,7 @@ function saveAbcBulk(){
   var sec=document.getElementById('abSector').value, mo=document.getElementById('abMonth').value, r=abcParseBulk(document.getElementById('abText').value);
   if(!sec||!mo){ toast('Escolha o setor e a competência.','error'); return; }
   if(!r.ok.length) return;
-  var now=new Date().toISOString(); if(!Array.isArray(DB.abcItems)) DB.abcItems=[];
+  var now=nowISO(); if(!Array.isArray(DB.abcItems)) DB.abcItems=[];
   r.ok.forEach(function(i,ix){ DB.abcItems.push({id:'A'+Date.now().toString(36)+ix+Math.random().toString(36).slice(2,5),createdAt:now,updatedAt:now,by:CU.name,sector:sec,month:mo,item:i.item,cat:'',qty:i.qty,value:i.value}); });
   saveDB(); closeModal('abcBulkModal'); COST.abcBase='inf'; COST.sector=sec; renderCustos(); toast(r.ok.length+' item(ns) adicionado(s) a '+sec+'.','success');
 }
@@ -3818,7 +3822,7 @@ function sighConfirm(){
   if(!isMaster()||!_sg) return;
   var sec=document.getElementById('sgSector').value, mo=document.getElementById('sgMonth').value, repl=document.getElementById('sgRepl').checked, list=sighPick();
   if(!sec){ toast('Escolha o setor.','error'); return; } if(!mo){ toast('Informe a competência (mês).','error'); return; }
-  var now=new Date().toISOString(), tot=_sg.r.lastAcum||0, nSkip=sighCand().length-list.length; if(!Array.isArray(DB.abcItems)) DB.abcItems=[];
+  var now=nowISO(), tot=_sg.r.lastAcum||0, nSkip=sighCand().length-list.length; if(!Array.isArray(DB.abcItems)) DB.abcItems=[];
   var idx={}; DB.abcItems.forEach(function(i){ idx[i.id]=i; }), keep={}, nNew=0, nUpd=0, nDel=0;
   list.forEach(function(x){
     var id='PDF-'+impSlug(sec)+'-'+mo+'-'+x.cod; keep[id]=1;
@@ -3926,7 +3930,7 @@ function donLightbox(){
   var lb=document.getElementById('donLb'); if(!lb){ lb=document.createElement('div'); lb.id='donLb'; lb.onclick=function(){ lb.style.display='none'; }; document.body.appendChild(lb); }
   lb.innerHTML='<img src="'+esc(donBig(im))+'" alt="">'; lb.style.display='flex';
 }
-function donLog(d,text){ if(!Array.isArray(d.history)) d.history=[]; d.history.push({at:new Date().toISOString(),by:CU.name,text:text}); d.updatedAt=new Date().toISOString(); }
+function donLog(d,text){ if(!Array.isArray(d.history)) d.history=[]; d.history.push({at:nowISO(),by:CU.name,text:text}); d.updatedAt=nowISO(); }
 function donMailUser(uid,d,event,extra){
   var u=(DB.users||[]).find(function(x){ return x.id===uid; }); if(!u||!u.email||u.id===CU.id||!GAS_URL) return;
   gasPost(Object.assign({action:'sendDonationEmail',to:u.email,userName:u.name,title:d.title,sector:d.sector,event:event},extra||{})).then(function(r){ if(!(r&&r.success)) console.warn('E-mail de doação não enviado:',r&&r.error); });
@@ -3936,7 +3940,7 @@ function donMail(d,event,extra){ donMailUser(d.userId,d,event,extra); }
 function donRequest(id){
   var d=(DB.donations||[]).find(function(x){ return x.id===id; }); if(!d||!donCanAccept(d)){ toast('Esta doação já não está disponível.','error'); renderDonModal(); return; }
   var msg=(document.getElementById('donMsg')||{}).value||''; msg=msg.trim();
-  d.status='pend'; d.acceptedBy={userId:CU.id,name:CU.name,sector:donSec(CU)||'—',msg:msg,at:new Date().toISOString()};
+  d.status='pend'; d.acceptedBy={userId:CU.id,name:CU.name,sector:donSec(CU)||'—',msg:msg,at:nowISO()};
   donLog(d,'Reserva solicitada por '+CU.name+' ('+(donSec(CU)||'—')+')'+(msg?': '+msg:'')); saveDB();
   donMail(d,'solicitada',{acceptedBySector:d.acceptedBy.sector,acceptedByName:CU.name,msg:msg});
   toast('Reserva solicitada! O setor doador foi avisado e vai aprovar ou recusar.','success'); renderDonModal(); renderDoacoes();
@@ -3948,7 +3952,7 @@ function donDecide(id,ok){
   if(!ok&&!confirm('Recusar a reserva pedida por '+by.sector+'? A doação volta a ficar disponível e o setor será avisado por e-mail.')) return;
   var mailx={acceptedBySector:by.sector,acceptedByName:by.name,msg:why};
   if(ok){
-    d.status='res'; d.acceptedBy=Object.assign({},by,{approvedBy:CU.name,approvedAt:new Date().toISOString()});
+    d.status='res'; d.acceptedBy=Object.assign({},by,{approvedBy:CU.name,approvedAt:nowISO()});
     donLog(d,'Reserva APROVADA por '+CU.name+' para '+by.sector+(why?': '+why:'')); saveDB();
     donMailUser(by.userId,d,'aprovada',mailx);
     toast('Reserva aprovada! O setor solicitante foi avisado.','success');
@@ -4034,7 +4038,7 @@ async function saveDonation(){
     }
     // só a capa guarda miniatura dentro do banco (as demais vêm do Drive)
     images.forEach(function(r,i){ if(i>0&&r.id) delete r.thumb; });
-    var now=new Date().toISOString(), id=document.getElementById('dfId').value;
+    var now=nowISO(), id=document.getElementById('dfId').value;
     if(!Array.isArray(DB.donations)) DB.donations=[];
     if(id){ var d=DB.donations.find(function(x){ return x.id===id; }); if(!d) throw new Error('Doação não encontrada.'); if(!donIsDonor(d)) throw new Error('Somente quem cadastrou a doação pode editá-la.'); Object.assign(d,o,{images:images}); donLog(d,'Editada por '+CU.name); }
     else { var nd=Object.assign({id:'D'+Date.now().toString(36)+Math.random().toString(36).slice(2,5),userId:CU.id,userName:CU.name,status:'disp',acceptedBy:null,images:images,createdAt:now,updatedAt:now,history:[]},o); donLog(nd,'Cadastrada por '+CU.name+' ('+o.sector+')'); nd.updatedAt=now; DB.donations.push(nd); }
@@ -4292,7 +4296,7 @@ function salvarPerfilDados(){
   if(!nome){ toast('Informe seu nome.','error'); return; }
   const u=DB.users.find(x=>x.id===CU.id);
   if(!u){ toast('Usuário não encontrado.','error'); return; }
-  u.name=nome; u.sector=setor; u.updatedAt=new Date().toISOString();
+  u.name=nome; u.sector=setor; u.updatedAt=nowISO();
   CU.name=nome; CU.sector=setor;
   // Atualizar UI
   document.getElementById('sbName').textContent=nome;
@@ -4316,7 +4320,7 @@ function salvarPerfilSenha(){
   if(u.pass!==atual){ toast('Senha atual incorreta.','error'); return; }
   if(nova.length<6){ toast('A nova senha deve ter ao menos 6 caracteres.','error'); return; }
   if(nova!==conf){ toast('As senhas não coincidem.','error'); return; }
-  u.pass=nova; CU.pass=nova; u.updatedAt=new Date().toISOString();
+  u.pass=nova; CU.pass=nova; u.updatedAt=nowISO();
   localStorage.setItem('hlr_cu',JSON.stringify({email:CU.email,pass:nova}));
   saveDB();
   toast('🔑 Senha alterada com sucesso!','success');
@@ -4531,7 +4535,7 @@ function confirmRequestAlcada(){
 
 // Alçada rejeitada → a solicitação passa a "Recusada" (usado na decisão do aprovador e na autocorreção ao sincronizar)
 function recusarPorAlcada(r,aprovador,obs){
-  const motivo='Alçada rejeitada por '+aprovador+(obs?' — '+obs:''), now=new Date().toISOString();
+  const motivo='Alçada rejeitada por '+aprovador+(obs?' — '+obs:''), now=nowISO();
   r.closure={type:'recusada',reason:motivo,by:aprovador,byId:CU?CU.id:null,at:now,prevStatus:r.status,alcada:true};
   (r.items||[]).forEach(function(it){
     const si=it.itemStatus||0;
@@ -4875,7 +4879,7 @@ function approveUser(uid,roleSelId){
       u.role=sel.value;
     }
   }
-  u.status='active'; u.updatedAt=new Date().toISOString(); saveDB(); toast(u.name+' aprovado!','success'); renderUsersPage(); updatePendingBadge();
+  u.status='active'; u.updatedAt=nowISO(); saveDB(); toast(u.name+' aprovado!','success'); renderUsersPage(); updatePendingBadge();
 }
 function rejectUser(uid){ const u=DB.users.find(x=>x.id===uid); if(!u) return; if(confirm('Recusar cadastro de "'+u.name+'"? O usuário será removido.')){ addUserTomb(u); DB.users=DB.users.filter(x=>x.id!==uid); saveDB(); toast('Cadastro recusado.','warning'); renderUsersPage(); updatePendingBadge(); } }
 function revogarUser(uid,uname){
@@ -4883,7 +4887,7 @@ function revogarUser(uid,uname){
   if(isMainMaster(u)||u.id===CU.id){ toast('Esta conta não pode ser revogada.','error'); return; }
   if(u.role==='master' && !isMainMaster(CU)){ toast('Somente o Master principal revoga outro Master.','error'); return; }
   if(!confirm('Revogar acesso de "'+uname+'"?')) return;
-  u.status='revoked'; u.updatedAt=new Date().toISOString(); saveDB(); toast(uname+': acesso revogado.','warning'); renderUsersPage();
+  u.status='revoked'; u.updatedAt=nowISO(); saveDB(); toast(uname+': acesso revogado.','warning'); renderUsersPage();
 }
 function deleteUser(uid,uname){
   const u=DB.users.find(function(x){ return x.id===uid; }); if(!u) return;
@@ -4896,7 +4900,7 @@ function changeRole(uid,selId){
   const sel=document.getElementById(selId); if(!sel) return;
   if(isMainMaster(u)||u.id===CU.id){ toast('Esta conta não pode ter o cargo alterado aqui.','error'); return; }
   if((sel.value==='master'||u.role==='master') && !isMainMaster(CU)){ toast('Somente o Master principal altera o cargo Master.','error'); return; }
-  u.role=sel.value; u.updatedAt=new Date().toISOString(); saveDB(); toast(u.name+': cargo atualizado.','success'); renderUsersPage();
+  u.role=sel.value; u.updatedAt=nowISO(); saveDB(); toast(u.name+': cargo atualizado.','success'); renderUsersPage();
 }
 
 // ── CATEGORIAS ──
@@ -5213,7 +5217,7 @@ function alcadaChip(r){
 // Toda ação dentro da solicitação chama touchReq: status, item, chat, cotação, alçada...
 function touchReq(r,type,text,opts){
   opts=opts||{};
-  const now=new Date().toISOString();
+  const now=nowISO();
   if(!Array.isArray(r.activity)) r.activity=[];
   r.activity.push({at:now,by:CU?CU.name:'Sistema',byId:CU?CU.id:null,type:type,text:text||''});
   if(r.activity.length>150) r.activity=r.activity.slice(-150);
@@ -5228,7 +5232,7 @@ function applyStatus(r,newStatus,opts){
   opts=opts||{};
   const old=r.status;
   if(old===newStatus) return false;
-  const now=new Date().toISOString();
+  const now=nowISO();
   r.status=newStatus;
   if(!Array.isArray(r.statusHistory)) r.statusHistory=[];
   r.statusHistory.push({from:old,to:newStatus,at:now,by:CU?CU.name:'Sistema',reason:opts.reason||''});
@@ -5242,7 +5246,7 @@ function assignAttendant(reqId,uid){
   if(!uid){ r.attendedBy=null; touchReq(r,'atendente','Atendente removido',{noAttend:true}); }
   else {
     const u=DB.users.find(function(x){ return String(x.id)===String(uid); }); if(!u) return;
-    r.attendedBy={id:u.id,name:u.name,at:new Date().toISOString()};
+    r.attendedBy={id:u.id,name:u.name,at:nowISO()};
     touchReq(r,'atendente','Atendimento atribuído a '+u.name,{noAttend:true});
   }
   saveDB(); toast('Atendente atualizado.','success'); refreshAll(reqId);
@@ -5372,7 +5376,7 @@ function confirmCloseReq(){
   refreshAll(ctx.reqId);
 }
 function closeRequest(r,type,reason){
-  const old=r.status, now=new Date().toISOString();
+  const old=r.status, now=nowISO();
   r.closure={type:type,reason:reason,by:CU.name,byId:CU.id,at:now,prevStatus:old};
   (r.items||[]).forEach(function(it){
     const s=it.itemStatus||0;
@@ -5394,7 +5398,7 @@ function reopenReq(reqId,target){
   if(!isAdmin()){ toast('Somente a equipe de Compras pode reabrir.','error'); return; }
   const r=DB.requests.find(function(x){ return x.id===reqId; }); if(!r||r.status<9) return;
   let ns=(target!==undefined&&target!==null)?target:((r.closure&&r.closure.prevStatus<8)?r.closure.prevStatus:1);
-  const old=r.status, now=new Date().toISOString();
+  const old=r.status, now=nowISO();
   (r.items||[]).forEach(function(it){
     if(it.closedByReq){
       it.itemStatus=0; it.itemReason=''; delete it.closedByReq; it.updatedAt=now;
@@ -5427,7 +5431,7 @@ function recomputeReqFromItems(r){
   if(!active.length){
     const allRef=st.every(function(s){ return s===4; });
     const reason='Todos os itens foram '+(allRef?'recusados':'cancelados');
-    r.closure={type:allRef?'recusada':'cancelada',reason:reason,by:CU?CU.name:'Sistema',byId:CU?CU.id:null,at:new Date().toISOString(),prevStatus:r.status,auto:true};
+    r.closure={type:allRef?'recusada':'cancelada',reason:reason,by:CU?CU.name:'Sistema',byId:CU?CU.id:null,at:nowISO(),prevStatus:r.status,auto:true};
     applyStatus(r,allRef?ST_RECUSADA:ST_CANCELADA,{reason:reason});
     return;
   }
@@ -5440,7 +5444,7 @@ function recomputeReqFromItems(r){
 function setItemStatus(r,idx,ns,reason){
   const it=(r.items||[])[idx]; if(!it) return false;
   const old=it.itemStatus||0; if(old===ns) return false;
-  const now=new Date().toISOString();
+  const now=nowISO();
   it.itemStatus=ns; it.updatedAt=now;
   if((ns===1||ns===2)&&!it.receivedAt) it.receivedAt=now;
   it.itemReason=(ns===3||ns===4)?(reason||''):'';
@@ -5457,7 +5461,7 @@ function setItemStatus(r,idx,ns,reason){
 function setItemField(r,idx,field,value){
   const it=(r.items||[])[idx]; if(!it) return false;
   const old=it[field]||0; if(old===value) return false;
-  const now=new Date().toISOString();
+  const now=nowISO();
   it[field]=value; it.updatedAt=now;
   if(field==='qtdRecebida'&&value>0&&!it.receivedAt) it.receivedAt=now;
   const lbl=field==='qtdRecebida'?'Qtd recebida':'Valor unitário';
@@ -5825,7 +5829,7 @@ async function saveNF(){
 
   btn.disabled=true; btn.textContent='⏳ Salvando...';
   try{
-    const now=new Date().toISOString();
+    const now=nowISO();
     if(file){
       const b64=await readFileB64(file);
       const res=await gasPost({action:'uploadNF',reqId:r.id,itemIndex:ctx.idx,itemDesc:it.desc,nfNumber:num,
@@ -5867,7 +5871,7 @@ function doSendNF(r,idx,to){
     date:new Date().toLocaleString('pt-BR')
   }).then(function(res){
     if(res&&res.success){
-      const now=new Date().toISOString();
+      const now=nowISO();
       it.nfSentAt=now; it.nfSentTo=to;
       if(!Array.isArray(it.history)) it.history=[];
       it.history.push({at:now,by:CU.name,text:'NF '+it.nfNumber+' enviada para '+to});
@@ -6061,7 +6065,7 @@ function exportReportCSV(){
   const blob=new Blob(['\ufeff'+lines.join('\r\n')],{type:'text/csv;charset=utf-8'});
   const a=document.createElement('a');
   a.href=URL.createObjectURL(blob);
-  a.download='relatorio_'+new Date().toISOString().slice(0,10)+'.csv';
+  a.download='relatorio_'+nowISO().slice(0,10)+'.csv';
   document.body.appendChild(a); a.click(); a.remove();
   setTimeout(function(){ URL.revokeObjectURL(a.href); },2000);
   toast('Relatório exportado (CSV).','success');
@@ -6308,7 +6312,7 @@ function dbMerge(a,b){
     for(var i=1;i<g.length;i++){ drop[rKey(g[i])]=1; nDrop++; }
   });
   if(nDrop){
-    var nowIso=new Date().toISOString();
+    var nowIso=nowISO();
     out.requests=out.requests.filter(function(r){ return !drop[rKey(r)]; });
     Object.keys(drop).forEach(function(k){ tr[k]=nowIso; });
     needsA=true; needsB=true;
@@ -6351,14 +6355,14 @@ function dbMerge(a,b){
 
 let gasReady=false, gasLoadPromise=null, gasBusy=false, gasQueue=[], gasLastErr='';
 function pendingFlag(){ try{ return !!localStorage.getItem('hlr_pending_sync'); }catch(e){ return false; } }
-function setPending(on){ try{ if(on) localStorage.setItem('hlr_pending_sync',new Date().toISOString()); else localStorage.removeItem('hlr_pending_sync'); }catch(e){} }
+function setPending(on){ try{ if(on) localStorage.setItem('hlr_pending_sync',nowISO()); else localStorage.removeItem('hlr_pending_sync'); }catch(e){} }
 function persistLocal(){
   var json=JSON.stringify(DB);
   try{ sessionStorage.setItem('hlr_sol_v1',json); }catch(e){}
   try{ localStorage.setItem('hlr_db_backup',json); }catch(e){}
 }
-function addUserTomb(u){ DB.deletedUsers=(DB.deletedUsers||[]).concat([{k:String(u.email||u.id).trim().toLowerCase(),at:new Date().toISOString()}]); }
-function addReqTomb(r){ DB.deletedRequests=(DB.deletedRequests||[]).concat([{k:String(r.id)+'|'+String(r.createdAt||''),at:new Date().toISOString()}]); }
+function addUserTomb(u){ DB.deletedUsers=(DB.deletedUsers||[]).concat([{k:String(u.email||u.id).trim().toLowerCase(),at:nowISO()}]); }
+function addReqTomb(r){ DB.deletedRequests=(DB.deletedRequests||[]).concat([{k:String(r.id)+'|'+String(r.createdAt||''),at:nowISO()}]); }
 
 function gasGetText(url,timeoutMs){
   return new Promise(function(resolve,reject){
@@ -6489,8 +6493,10 @@ function gasBanner(kind,msg){
 }
 function gasHealth(){
   if(!GAS_URL) return;
-  gasGetText(GAS_URL+'?action=health&t='+Date.now(),20000).then(function(t){
+  var t0=Date.now();
+  gasGetText(GAS_URL+'?action=health&t='+t0,20000).then(function(t){
     var j; try{ j=JSON.parse(t); }catch(e){ return; }
+    try{ var sv=Date.parse(j&&j.time); if(sv){ var off=sv-(t0+(Date.now()-t0)/2); CLOCK_OFFSET=Math.abs(off)>30000?Math.round(off):0; } }catch(eC){}
     if(j&&j.writable===false) gasBanner('space',j.message?('⛔ '+j.message+' Cadastros e alterações NÃO estão sendo gravados.'):'');
     else if(j&&j.writable===true&&window.__gasBanner==='space') gasBanner('');
   }).catch(function(){});
@@ -6570,7 +6576,7 @@ function exportBackup(){
   var blob=new Blob([JSON.stringify(DB,null,1)],{type:'application/json'});
   var a=document.createElement('a');
   a.href=URL.createObjectURL(blob);
-  a.download='backup_solicitacoes_'+new Date().toISOString().slice(0,10)+'.json';
+  a.download='backup_solicitacoes_'+nowISO().slice(0,10)+'.json';
   document.body.appendChild(a); a.click(); a.remove();
   setTimeout(function(){ URL.revokeObjectURL(a.href); },2000);
   toast('Backup baixado. Guarde em local seguro: contém as senhas.','success');
@@ -6583,7 +6589,7 @@ function importBackup(inp){
     try{
       var imp=JSON.parse(fr.result);
       if(!imp||!Array.isArray(imp.users)) throw new Error('Arquivo inválido (sem lista de usuários).');
-      var have={}, now=new Date().toISOString();
+      var have={}, now=nowISO();
       DB.users.forEach(function(u){ have[String(u.email||u.id).trim().toLowerCase()]=1; });
       var addU=0; imp.users.forEach(function(u){ if(!have[String(u.email||u.id).trim().toLowerCase()]){ u.updatedAt=now; addU++; } });
       var haveR={}; DB.requests.forEach(function(r){ haveR[r.id+'|'+(r.createdAt||'')]=1; });
